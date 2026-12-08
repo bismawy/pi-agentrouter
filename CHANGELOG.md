@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Added `gpt-6.2-astra` and `gpt-6.2-sol` to `MODEL_BLUEPRINTS` with `api: "openai-responses"` and updated `STATIC_MODEL_IDS` to the current live catalog (`gpt-6.2-astra`, `gpt-6.2-sol`). This fixes `400 Model gpt-6.2-astra does not support /v1/chat/completions, please use /v1/responses instead`.
+
+### Changed
+- `blueprintFor` now infers the wire protocol and defaults by model family (`gpt-6+` uses `openai-responses`, `claude-*` uses `anthropic-messages`, `deepseek-*` uses DeepSeek reasoning format, `glm-*` uses GLM thinking levels) so new models discovered from `/v1/models` work without manual blueprint updates.
+
 ## [1.7.1] - 2026-11-11
 
 ### Fixed

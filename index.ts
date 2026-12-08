@@ -714,12 +714,54 @@ const AGENTROUTER_CLIENT_HEADERS = {
   "Version": "0.101.0",
 } as const;
 
+const STANDARD_THINKING_LEVELS = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+} as const;
+
+const CLAUDE_HEADERS = {
+  "User-Agent": "claude-cli/2.1.158 (external, sdk-cli)",
+  "anthropic-version": "2023-06-01",
+  "anthropic-beta":
+    "claude-code-20250219,interleaved-thinking-2025-05-14,effort-2025-11-24,redact-thinking-2026-02-12",
+  "anthropic-dangerous-direct-browser-access": "true",
+  "x-app": "cli",
+} as const;
+
 /**
  * Verified wire configs keyed by model id. VISIBILITY comes from the live /v1/models
  * catalog on refresh; these blueprints only decide how each visible model talks.
  * Ids the service delists disappear from /model; ids that return keep their quirks.
  */
 export const MODEL_BLUEPRINTS: Record<string, ProviderModelConfig> = {
+  "gpt-6.2-astra": {
+    id: "gpt-6.2-astra",
+    name: "GPT-6.2 Astra (AgentRouter)",
+    // Rejects /v1/chat/completions ("please use /v1/responses instead").
+    api: "openai-responses",
+    reasoning: true,
+    input: ["text", "image"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 272000,
+    maxTokens: 16384,
+    thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
+    compat: { ...AGENTROUTER_COMPAT },
+  },
+  "gpt-6.2-sol": {
+    id: "gpt-6.2-sol",
+    name: "GPT-6.2 Sol (AgentRouter)",
+    // GPT-6+ Sol/Astra models require /v1/responses.
+    api: "openai-responses",
+    reasoning: true,
+    input: ["text", "image"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 272000,
+    maxTokens: 16384,
+    thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
+    compat: { ...AGENTROUTER_COMPAT },
+  },
   "gpt-6-astra": {
     id: "gpt-6-astra",
     name: "GPT-6 Astra (AgentRouter)",
@@ -878,12 +920,85 @@ export const MODEL_BLUEPRINTS: Record<string, ProviderModelConfig> = {
   },
 };
 
-/** Catalog snapshot confirmed live on 2026-10-24; served until the first successful probe. */
-const STATIC_MODEL_IDS = ["gpt-6-astra", "gpt-5.6-sol", "gpt-6.1-sol"];
+/** Catalog snapshot confirmed live on 2026-12-08; served until the first successful probe. */
+const STATIC_MODEL_IDS = ["gpt-6.2-astra", "gpt-6.2-sol"];
 
 export function blueprintFor(id: string): ProviderModelConfig {
   const known = MODEL_BLUEPRINTS[id];
   if (known) return { ...known };
+
+  // Family-based wire inference so newly listed models from /v1/models work
+  // immediately without waiting for a manual blueprint update.
+  if (/^gpt-(?:[6-9]|\d{2,})(?:\b|[.-])/i.test(id)) {
+    return {
+      id,
+      name: `${id} (AgentRouter)`,
+      api: "openai-responses",
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 272000,
+      maxTokens: 16384,
+      thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
+      compat: { ...AGENTROUTER_COMPAT },
+    };
+  }
+  if (/^claude-/i.test(id)) {
+    return {
+      id,
+      name: `${id} (AgentRouter)`,
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 200000,
+      maxTokens: 8192,
+      api: "anthropic-messages",
+      baseUrl: "https://agentrouter.org",
+      headers: { ...CLAUDE_HEADERS },
+      thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
+      compat: {
+        ...AGENTROUTER_COMPAT,
+        cacheControlFormat: "anthropic",
+        forceAdaptiveThinking: true,
+      },
+    };
+  }
+  if (/^deepseek-/i.test(id)) {
+    return {
+      id,
+      name: `${id} (AgentRouter)`,
+      reasoning: true,
+      input: ["text"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 131072,
+      maxTokens: 8192,
+      thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
+      compat: {
+        ...AGENTROUTER_COMPAT,
+        requiresReasoningContentOnAssistantMessages: true,
+        thinkingFormat: "deepseek",
+      },
+    };
+  }
+  if (/^glm-/i.test(id)) {
+    return {
+      id,
+      name: `${id} (AgentRouter)`,
+      reasoning: true,
+      input: ["text"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 131072,
+      maxTokens: 8192,
+      thinkingLevelMap: {
+        low: "low",
+        medium: "high",
+        high: "high",
+        xhigh: "max",
+      },
+      compat: { ...AGENTROUTER_COMPAT },
+    };
+  }
+
   return {
     id,
     name: `${id} (AgentRouter)`,
