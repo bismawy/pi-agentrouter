@@ -20,11 +20,11 @@
 - `gpt-6.1-sol` rides the OpenAI Responses API: the backend rejects `/v1/chat/completions` for it ("please use /v1/responses instead"), so its blueprint and the status-probe target now declare `openai-responses` like `gpt-6-astra` (verified live with a 200 on `/v1/responses`).
 
 ### Changed
-- The rounded-box border now follows the session's thinking level: `borderPainter` paints the theme's `thinking*` slot from `ctx.thinkingLevel` (pi-arnative's own `renderScreen` rule), with `dim` as the theme-level fallback — the soft accent tier stays on the chosen row and never paints the frame. All three screens (status, usage, menu) receive the level.
+- The rounded-box border now follows the session's thinking level: `borderPainter` paints the theme's `thinking*` slot from `ctx.thinkingLevel` (pi-arnative's own `renderScreen` rule), with `dim` as the theme-level fallback. The soft accent tier stays on the chosen row and never paints the frame. All three screens (status, usage, menu) receive the level.
 - `/agentrouter` screens rebuilt on the arnative design system (per the `/arnative-pi` skill): status and usage render inside the rounded box (`╭ ╮ ╰ ╯`, one content row per line, soft-accent border derived from the theme), status rows follow `Label · STATUS | detail` with one aligned divider column, the root menu is a custom list picker (accent `→` marker, soft-tier bold label, dim dividers and `[↑↓] Move  [Enter] Choose  [Esc] Cancel` legend) instead of `ctx.ui.select`, and every keybind is bracketed and dim. Headless/RPC paths keep the plain text and `select` fallbacks.
-- Live model catalog discovery: `refreshModels` probes `GET /v1/models` with the stored key (codex_cli_rs client headers) on every pi model refresh — startup and right after `/login` — so `/model` always mirrors what the AgentRouter account actually lists. New users no longer add model ids by hand.
+- Live model catalog discovery: `refreshModels` probes `GET /v1/models` with the stored key (codex_cli_rs client headers) on every pi model refresh (startup and right after `/login`), so `/model` always mirrors what the AgentRouter account actually lists. New users no longer add model ids by hand.
 - Unknown catalog ids register with a conservative text-only default (Sol-style limits, session-affinity compat); verified per-model wire configs live on in `MODEL_BLUEPRINTS` and reattach automatically when a retired id is relisted.
-- `package.json` `description` now leads with the README tagline ("Unified frontier models. Self-healing WAF recovery. Zero workflow interruption.") followed by the capability summary, per the `/arnative-pi` manifest standard — pi.dev/packages renders this field verbatim as the package card description.
+- `package.json` `description` now leads with the README tagline ("Unified frontier models. Self-healing WAF recovery. Zero workflow interruption.") followed by the capability summary, per the `/arnative-pi` manifest standard (pi.dev/packages renders this field verbatim as the package card description).
 - Static registration is now a snapshot of the live catalog (`gpt-6-astra`, `gpt-5.6-sol`, `gpt-6.1-sol`) served only until the first probe; the four delisted ids (`claude-opus-4-8`, `claude-opus-5`, `deepseek-v4-flash`, `glm-5.3`) are no longer registered by default.
 - `/agentrouter status` derives its probe targets from the live model registry instead of the static list; `/agentrouter usage` accepts session model ids from the live catalog on top of the historical set.
 
@@ -67,7 +67,7 @@
 ## [1.5.0] - 2026-09-22
 
 ### Added
-- **Stage 3 WAF recovery — translate the newest turn.** When older history cannot unblock the WAF, the latest turn is automatically translated into English without deleting the request.
+- **Stage 3 WAF recovery: translate the newest turn.** When older history cannot unblock the WAF, the latest turn is automatically translated into English without deleting the request.
 - **Translator backend on user's own providers.** A cheap model is picked through `ctx.modelRegistry`, preferring flash/lite models on user OAuth providers.
 - **Sticky in-memory translation cache.** Translated turns stay English for the rest of the session.
 - **Reply language preservation.** Translated turns are framed with a reply-in-Indonesian preamble variant.

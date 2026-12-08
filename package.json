@@ -37,7 +37,7 @@
   },
   "scripts": {
     "dev": "pi -e ./index.ts",
-    "test": "node ./check-framing.ts"
+    "test": "node ./check-framing.ts && node ./agentrouter-commands.ts"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"

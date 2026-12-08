@@ -149,7 +149,7 @@ function isAgentRouterCall(payload: unknown, provider?: string, baseUrl?: string
   if (provider) return provider.toLowerCase().includes("agentrouter");
   if (baseUrl) return baseUrl.toLowerCase().includes("agentrouter.org");
   if (!isRecord(payload) || typeof payload.model !== "string") return false;
-  return /gpt-5\.|gpt-6-astra|glm-5\.|deepseek-v|claude-opus/.test(payload.model);
+  return /gpt-(?:5\.|[6-9](?:\.\d+)?)|glm-5\.|deepseek-v|claude-opus/.test(payload.model);
 }
 
 /**
@@ -730,16 +730,11 @@ const CLAUDE_HEADERS = {
   "x-app": "cli",
 } as const;
 
-/**
- * Verified wire configs keyed by model id. VISIBILITY comes from the live /v1/models
- * catalog on refresh; these blueprints only decide how each visible model talks.
- * Ids the service delists disappear from /model; ids that return keep their quirks.
- */
-export const MODEL_BLUEPRINTS: Record<string, ProviderModelConfig> = {
-  "gpt-6.2-astra": {
-    id: "gpt-6.2-astra",
-    name: "GPT-6.2 Astra (AgentRouter)",
-    // Rejects /v1/chat/completions ("please use /v1/responses instead").
+function gpt6ResponsesBlueprint(id: string, name = `${id} (AgentRouter)`): ProviderModelConfig {
+  return {
+    id,
+    name,
+    // GPT-6+ Sol/Astra models reject /v1/chat/completions ("please use /v1/responses instead").
     api: "openai-responses",
     reasoning: true,
     input: ["text", "image"],
@@ -748,100 +743,57 @@ export const MODEL_BLUEPRINTS: Record<string, ProviderModelConfig> = {
     maxTokens: 16384,
     thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
     compat: { ...AGENTROUTER_COMPAT },
-  },
-  "gpt-6.2-sol": {
-    id: "gpt-6.2-sol",
-    name: "GPT-6.2 Sol (AgentRouter)",
-    // GPT-6+ Sol/Astra models require /v1/responses.
-    api: "openai-responses",
+  };
+}
+
+function claudeBlueprint(id: string, name = `${id} (AgentRouter)`): ProviderModelConfig {
+  return {
+    id,
+    name,
     reasoning: true,
     input: ["text", "image"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 272000,
-    maxTokens: 16384,
+    contextWindow: 200000,
+    maxTokens: 8192,
+    api: "anthropic-messages",
+    baseUrl: "https://agentrouter.org",
+    headers: { ...CLAUDE_HEADERS },
     thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
-    compat: { ...AGENTROUTER_COMPAT },
-  },
-  "gpt-6-astra": {
-    id: "gpt-6-astra",
-    name: "GPT-6 Astra (AgentRouter)",
-    // Chat Completions rejects function tools with reasoning for this model.
-    api: "openai-responses",
-    reasoning: true,
-    input: ["text", "image"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    // Provisional limits based on GPT-5.6 Sol; update when AgentRouter confirms Astra's limits.
-    contextWindow: 272000,
-    maxTokens: 16384,
-    thinkingLevelMap: {
-      low: "low",
-      medium: "medium",
-      high: "high",
-      xhigh: "xhigh",
+    compat: {
+      ...AGENTROUTER_COMPAT,
+      cacheControlFormat: "anthropic",
+      // pi ships adaptive thinking in the metadata of real Claude models; on a
+      // proxy model it must be declared or pi falls back to budget thinking.
+      forceAdaptiveThinking: true,
     },
-    compat: { ...AGENTROUTER_COMPAT },
-  },
-  "gpt-5.6-sol": {
-    id: "gpt-5.6-sol",
-    name: "GPT-5.6 Sol (AgentRouter)",
+  };
+}
+
+function deepseekBlueprint(id: string, name = `${id} (AgentRouter)`): ProviderModelConfig {
+  return {
+    id,
+    name,
     reasoning: true,
-    input: ["text", "image"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 272000,
-    maxTokens: 16384,
-    thinkingLevelMap: {
-      low: "low",
-      medium: "medium",
-      high: "high",
-      xhigh: "xhigh",
-    },
-    compat: { ...AGENTROUTER_COMPAT },
-  },
-  "gpt-6.1-sol": {
-    id: "gpt-6.1-sol",
-    name: "GPT-6.1 Sol (AgentRouter)",
-    // Like Astra, the 6.1 Sol rejects /v1/chat/completions ("please use /v1/responses instead").
-    api: "openai-responses",
-    reasoning: true,
-    input: ["text", "image"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 272000,
-    maxTokens: 16384,
-    thinkingLevelMap: {
-      low: "low",
-      medium: "medium",
-      high: "high",
-      xhigh: "xhigh",
-    },
-    compat: { ...AGENTROUTER_COMPAT },
-  },
-  "deepseek-v4-flash": {
-    id: "deepseek-v4-flash",
-    name: "DeepSeek V4 Flash (AgentRouter)",
-    reasoning: true,
-    // AgentRouter backend rejects images for this model ("This model does not support image")
+    // AgentRouter backend rejects images for DeepSeek ("This model does not support image")
     input: ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 131072,
     maxTokens: 8192,
-    thinkingLevelMap: {
-      low: "low",
-      medium: "medium",
-      high: "high",
-      xhigh: "xhigh",
-    },
+    thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
     compat: {
       ...AGENTROUTER_COMPAT,
       requiresReasoningContentOnAssistantMessages: true,
       thinkingFormat: "deepseek",
     },
-  },
-  "glm-5.3": {
-    id: "glm-5.3",
-    name: "GLM 5.3 (AgentRouter)",
+  };
+}
+
+function glmBlueprint(id: string, name = `${id} (AgentRouter)`): ProviderModelConfig {
+  return {
+    id,
+    name,
     reasoning: true,
-    // AgentRouter backend is text-only here: image_url blocks get
-    // "***.***.type 参数非法，取值范围 ['text']" 400 errors
+    // AgentRouter backend is text-only here: image_url blocks get 400 errors.
     input: ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 131072,
@@ -854,70 +806,34 @@ export const MODEL_BLUEPRINTS: Record<string, ProviderModelConfig> = {
       xhigh: "max",
     },
     compat: { ...AGENTROUTER_COMPAT },
-  },
-  // Claude models ride the Anthropic Messages API via per-model overrides
-  "claude-opus-4-8": {
-    id: "claude-opus-4-8",
-    name: "Claude Opus 4.8 (AgentRouter)",
+  };
+}
+
+/**
+ * Verified wire configs keyed by model id. VISIBILITY comes from the live /v1/models
+ * catalog on refresh; these blueprints only decide how each visible model talks.
+ * Ids the service delists disappear from /model; ids that return keep their quirks.
+ */
+export const MODEL_BLUEPRINTS: Record<string, ProviderModelConfig> = {
+  "gpt-6.2-astra": gpt6ResponsesBlueprint("gpt-6.2-astra", "GPT-6.2 Astra (AgentRouter)"),
+  "gpt-6.2-sol": gpt6ResponsesBlueprint("gpt-6.2-sol", "GPT-6.2 Sol (AgentRouter)"),
+  "gpt-6-astra": gpt6ResponsesBlueprint("gpt-6-astra", "GPT-6 Astra (AgentRouter)"),
+  "gpt-5.6-sol": {
+    id: "gpt-5.6-sol",
+    name: "GPT-5.6 Sol (AgentRouter)",
     reasoning: true,
     input: ["text", "image"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 200000,
-    maxTokens: 8192,
-    api: "anthropic-messages",
-    baseUrl: "https://agentrouter.org",
-    headers: {
-      "User-Agent": "claude-cli/2.1.158 (external, sdk-cli)",
-      "anthropic-version": "2023-06-01",
-      "anthropic-beta":
-        "claude-code-20250219,interleaved-thinking-2025-05-14,effort-2025-11-24,redact-thinking-2026-02-12",
-      "anthropic-dangerous-direct-browser-access": "true",
-      "x-app": "cli",
-    },
-    thinkingLevelMap: {
-      low: "low",
-      medium: "medium",
-      high: "high",
-      xhigh: "xhigh",
-    },
-    compat: {
-      ...AGENTROUTER_COMPAT,
-      cacheControlFormat: "anthropic",
-      // pi ships adaptive thinking in the metadata of real Claude models; on a
-      // proxy model it must be declared or pi falls back to budget thinking.
-      forceAdaptiveThinking: true,
-    },
+    contextWindow: 272000,
+    maxTokens: 16384,
+    thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
+    compat: { ...AGENTROUTER_COMPAT },
   },
-  "claude-opus-5": {
-    id: "claude-opus-5",
-    name: "Claude Opus 5 (AgentRouter)",
-    reasoning: true,
-    input: ["text", "image"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 200000,
-    maxTokens: 8192,
-    api: "anthropic-messages",
-    baseUrl: "https://agentrouter.org",
-    headers: {
-      "User-Agent": "claude-cli/2.1.158 (external, sdk-cli)",
-      "anthropic-version": "2023-06-01",
-      "anthropic-beta":
-        "claude-code-20250219,interleaved-thinking-2025-05-14,effort-2025-11-24,redact-thinking-2026-02-12",
-      "anthropic-dangerous-direct-browser-access": "true",
-      "x-app": "cli",
-    },
-    thinkingLevelMap: {
-      low: "low",
-      medium: "medium",
-      high: "high",
-      xhigh: "xhigh",
-    },
-    compat: {
-      ...AGENTROUTER_COMPAT,
-      cacheControlFormat: "anthropic",
-      forceAdaptiveThinking: true,
-    },
-  },
+  "gpt-6.1-sol": gpt6ResponsesBlueprint("gpt-6.1-sol", "GPT-6.1 Sol (AgentRouter)"),
+  "deepseek-v4-flash": deepseekBlueprint("deepseek-v4-flash", "DeepSeek V4 Flash (AgentRouter)"),
+  "glm-5.3": glmBlueprint("glm-5.3", "GLM 5.3 (AgentRouter)"),
+  "claude-opus-4-8": claudeBlueprint("claude-opus-4-8", "Claude Opus 4.8 (AgentRouter)"),
+  "claude-opus-5": claudeBlueprint("claude-opus-5", "Claude Opus 5 (AgentRouter)"),
 };
 
 /** Catalog snapshot confirmed live on 2026-12-08; served until the first successful probe. */
@@ -925,79 +841,14 @@ const STATIC_MODEL_IDS = ["gpt-6.2-astra", "gpt-6.2-sol"];
 
 export function blueprintFor(id: string): ProviderModelConfig {
   const known = MODEL_BLUEPRINTS[id];
-  if (known) return { ...known };
+  if (known) return structuredClone(known);
 
   // Family-based wire inference so newly listed models from /v1/models work
   // immediately without waiting for a manual blueprint update.
-  if (/^gpt-(?:[6-9]|\d{2,})(?:\b|[.-])/i.test(id)) {
-    return {
-      id,
-      name: `${id} (AgentRouter)`,
-      api: "openai-responses",
-      reasoning: true,
-      input: ["text", "image"],
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      contextWindow: 272000,
-      maxTokens: 16384,
-      thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
-      compat: { ...AGENTROUTER_COMPAT },
-    };
-  }
-  if (/^claude-/i.test(id)) {
-    return {
-      id,
-      name: `${id} (AgentRouter)`,
-      reasoning: true,
-      input: ["text", "image"],
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      contextWindow: 200000,
-      maxTokens: 8192,
-      api: "anthropic-messages",
-      baseUrl: "https://agentrouter.org",
-      headers: { ...CLAUDE_HEADERS },
-      thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
-      compat: {
-        ...AGENTROUTER_COMPAT,
-        cacheControlFormat: "anthropic",
-        forceAdaptiveThinking: true,
-      },
-    };
-  }
-  if (/^deepseek-/i.test(id)) {
-    return {
-      id,
-      name: `${id} (AgentRouter)`,
-      reasoning: true,
-      input: ["text"],
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      contextWindow: 131072,
-      maxTokens: 8192,
-      thinkingLevelMap: { ...STANDARD_THINKING_LEVELS },
-      compat: {
-        ...AGENTROUTER_COMPAT,
-        requiresReasoningContentOnAssistantMessages: true,
-        thinkingFormat: "deepseek",
-      },
-    };
-  }
-  if (/^glm-/i.test(id)) {
-    return {
-      id,
-      name: `${id} (AgentRouter)`,
-      reasoning: true,
-      input: ["text"],
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      contextWindow: 131072,
-      maxTokens: 8192,
-      thinkingLevelMap: {
-        low: "low",
-        medium: "high",
-        high: "high",
-        xhigh: "max",
-      },
-      compat: { ...AGENTROUTER_COMPAT },
-    };
-  }
+  if (/^gpt-(?:[6-9]|\d{2,})(?:\b|[.-])/i.test(id)) return gpt6ResponsesBlueprint(id);
+  if (/^claude-/i.test(id)) return claudeBlueprint(id);
+  if (/^deepseek-/i.test(id)) return deepseekBlueprint(id);
+  if (/^glm-/i.test(id)) return glmBlueprint(id);
 
   return {
     id,

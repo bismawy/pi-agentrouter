@@ -10,7 +10,7 @@ Unified frontier models. Self-healing WAF recovery. Zero workflow interruption.
 
 ## Overview
 
-pi-agentrouter provides a unified provider for [AgentRouter](https://agentrouter.org/register?aff=CKdn) in Pi — routing GPT-6 Astra, GPT-5.6 Sol, Claude Opus 4.8 / 5, DeepSeek V4 Flash, and GLM 5.3 under a single `agentrouter/` namespace with self-healing WAF recovery.
+pi-agentrouter provides a unified provider for [AgentRouter](https://agentrouter.org/register?aff=CKdn) in Pi, routing GPT-6 Astra/Sol, Claude Opus, DeepSeek, and GLM models under a single `agentrouter/` namespace with self-healing WAF recovery.
 
 - **Protocol Routing:** GPT-6 Astra routes via OpenAI Responses, Claude models via Anthropic Messages, and others via OpenAI Completions under one provider.
 - **WAF Header & Language Guard:** Forces Pi's canonical system header to byte 0 and applies language framing on user turns.
@@ -20,15 +20,14 @@ pi-agentrouter provides a unified provider for [AgentRouter](https://agentrouter
 
 ## Model Catalog
 
-The catalog is discovered live: on every pi model refresh (startup and right after `/login`), the extension probes `GET https://agentrouter.org/v1/models` with your key and registers exactly what the account lists — no manual model entries. Any probe failure (offline, missing key, WAF) falls back to the last confirmed snapshot. Current snapshot and verified wire configs:
+The catalog is discovered live: on every pi model refresh (startup and right after `/login`), the extension probes `GET https://agentrouter.org/v1/models` with your key and registers exactly what the account lists, with no manual model entries. Any probe failure (offline, missing key, WAF) falls back to the last confirmed snapshot. Current snapshot and verified wire configs:
 
 | Model | Context | Input | Protocol | Thinking |
 | :--- | :--- | :--- | :--- | :--- |
-| `agentrouter/gpt-6-astra` | 272k | text, image | OpenAI Responses | `low` – `xhigh` |
-| `agentrouter/gpt-5.6-sol` | 272k | text, image | OpenAI Completions | `low` – `xhigh` |
-| `agentrouter/gpt-6.1-sol` | 272k | text, image | OpenAI Responses | `low` – `xhigh` |
+| `agentrouter/gpt-6.2-astra` | 272k | text, image | OpenAI Responses | `low` to `xhigh` |
+| `agentrouter/gpt-6.2-sol` | 272k | text, image | OpenAI Responses | `low` to `xhigh` |
 
-Catalog ids without a verified config register with a conservative text-only default. Retired ids keep their wire configs in `MODEL_BLUEPRINTS`, so a relisted model (e.g. `claude-opus-5`, `glm-5.3`, `deepseek-v4-flash`) automatically comes back with the right protocol.
+New catalog ids without an explicit entry in `MODEL_BLUEPRINTS` infer their wire protocol by model family (`gpt-6+` uses OpenAI Responses, `claude-*` uses Anthropic Messages, `deepseek-*` uses DeepSeek reasoning format, `glm-*` uses GLM thinking levels), while unrecognized families fall back to a conservative text-only default. Retired ids keep their verified wire configs in `MODEL_BLUEPRINTS`, so a relisted model (e.g. `claude-opus-5`, `glm-5.3`, `deepseek-v4-flash`) automatically comes back with the right protocol.
 
 ## Install
 

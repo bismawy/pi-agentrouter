@@ -326,6 +326,45 @@ const unknown = blueprintFor("future-model-x") as Wire;
 assert.deepEqual(unknown.input, ["text"]);
 assert.equal(unknown.api, undefined);
 assert.equal(unknown.compat?.sendSessionAffinityHeaders, true, "unknown ids still declare session affinity");
+// blueprintFor must deep-clone so caller mutations cannot corrupt MODEL_BLUEPRINTS.
+const clonedAstra = blueprintFor("gpt-6.2-astra") as Wire;
+clonedAstra.input.push("audio");
+assert.deepEqual((MODEL_BLUEPRINTS["gpt-6.2-astra"] as Wire).input, ["text", "image"], "blueprintFor must not share nested references");
+// Network refreshModels parses live /v1/models and falls back cleanly on HTTP failure.
+{
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ data: [{ id: "gpt-6.3-astra" }, { id: "claude-opus-6" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as typeof fetch;
+    const liveCatalog = await provider.refreshModels({
+      allowNetwork: true,
+      credential: { type: "api_key", key: "test-key" },
+      signal: new AbortController().signal,
+    });
+    assert.deepEqual(liveCatalog.map((m: Wire) => m.id), ["gpt-6.3-astra", "claude-opus-6"]);
+    assert.equal(liveCatalog[0].api, "openai-responses");
+    assert.equal(liveCatalog[1].api, "anthropic-messages");
+
+    globalThis.fetch = (async () => new Response("blocked", { status: 403 })) as typeof fetch;
+    const failedCatalog = await provider.refreshModels({
+      allowNetwork: true,
+      credential: { type: "api_key", key: "test-key" },
+      signal: new AbortController().signal,
+    });
+    assert.deepEqual(failedCatalog.map((m: Wire) => m.id), ["gpt-6.2-astra", "gpt-6.2-sol"], "HTTP error falls back to static snapshot");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+// Fallback detection when ctx.model omits provider/baseUrl must still catch gpt-6.2-* models.
+{
+  const fallbackPayload = { model: "gpt-6.2-astra", input: [{ role: "user", content: "hello" }] };
+  await hooks.get("before_provider_request")!({ payload: fallbackPayload }, {});
+  assert.ok(fallbackPayload.input[0].content.startsWith(PREAMBLE), "gpt-6.2-astra must be framed even without provider/baseUrl");
+}
 const foreign = { model: "gpt-6-astra", input: [{ role: "user", content: "hello" }] };
 const foreignSaved = structuredClone(foreign);
 hooks.get("before_provider_request")!({ payload: foreign }, { model: { provider: "openai-codex" } });
