@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.8.0] - 2026-12-08
 
 ### Fixed
 - Added `gpt-6.2-astra` and `gpt-6.2-sol` to `MODEL_BLUEPRINTS` with `api: "openai-responses"` and updated `STATIC_MODEL_IDS` to the current live catalog (`gpt-6.2-astra`, `gpt-6.2-sol`). This fixes `400 Model gpt-6.2-astra does not support /v1/chat/completions, please use /v1/responses instead`.
