@@ -59,13 +59,20 @@ const BASE_UNIT_USD_PER_MILLION = 2;
  * reporting the wrong endpoint.
  */
 export const AGENTROUTER_PROBE_TARGETS = [
-  { id: "gpt-6-astra", api: "openai-responses", baseUrl: `${AGENTROUTER_ORIGIN}/v1` },
-  { id: "gpt-5.6-sol", api: "openai-completions", baseUrl: `${AGENTROUTER_ORIGIN}/v1` },
-  { id: "gpt-6.1-sol", api: "openai-responses", baseUrl: `${AGENTROUTER_ORIGIN}/v1` },
+  { id: "gpt-6.2-astra", api: "openai-responses", baseUrl: `${AGENTROUTER_ORIGIN}/v1` },
+  { id: "gpt-6.2-sol", api: "openai-responses", baseUrl: `${AGENTROUTER_ORIGIN}/v1` },
 ] as const;
 
 /** Delisted from the live catalog but still present in historical session files. */
-const RETIRED_MODEL_IDS = ["deepseek-v4-flash", "glm-5.3", "claude-opus-4-8", "claude-opus-5"] as const;
+const RETIRED_MODEL_IDS = [
+  "gpt-6-astra",
+  "gpt-5.6-sol",
+  "gpt-6.1-sol",
+  "deepseek-v4-flash",
+  "glm-5.3",
+  "claude-opus-4-8",
+  "claude-opus-5",
+] as const;
 
 const AGENTROUTER_MODEL_IDS = new Set<string>([
   ...AGENTROUTER_PROBE_TARGETS.map((t) => t.id),

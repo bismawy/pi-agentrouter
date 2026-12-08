@@ -276,19 +276,22 @@ const PREAMBLE = "[Instruction: You are an expert coding assistant operating ins
 const NOTE = "[Message withheld by local policy]";
 assert.doesNotMatch(NOTE, /sensitive|blocked/i);
 
-const astra = provider.models.find((m: Wire) => m.id === "gpt-6-astra");
-assert.ok(astra, "GPT-6 Astra must be registered");
+const astra = provider.models.find((m: Wire) => m.id === "gpt-6.2-astra");
+assert.ok(astra, "GPT-6.2 Astra must be registered");
 assert.equal(astra.api, "openai-responses");
 assert.equal(astra.reasoning, true);
 assert.equal(astra.thinkingLevelMap.xhigh, "xhigh");
 assert.deepEqual(astra.input, ["text", "image"]);
+const sol = provider.models.find((m: Wire) => m.id === "gpt-6.2-sol");
+assert.ok(sol, "GPT-6.2 Sol must be registered");
+assert.equal(sol.api, "openai-responses");
 assert.equal(provider.api, "openai-completions");
 // Static registration is only the snapshot served before the first refreshModels
 // phase; the live /v1/models catalog takes over from there.
-assert.deepEqual(provider.models.map((m: Wire) => m.id), ["gpt-6-astra", "gpt-5.6-sol", "gpt-6.1-sol"]);
+assert.deepEqual(provider.models.map((m: Wire) => m.id), ["gpt-6.2-astra", "gpt-6.2-sol"]);
 assert.equal(typeof provider.refreshModels, "function", "live catalog discovery must be registered");
 const offlineCatalog = await provider.refreshModels({ allowNetwork: false, signal: new AbortController().signal });
-assert.deepEqual(offlineCatalog.map((m: Wire) => m.id), ["gpt-6-astra", "gpt-5.6-sol", "gpt-6.1-sol"], "offline refresh serves the static snapshot");
+assert.deepEqual(offlineCatalog.map((m: Wire) => m.id), ["gpt-6.2-astra", "gpt-6.2-sol"], "offline refresh serves the static snapshot");
 // pi ignores provider-level compat for extension providers — it must live on each model,
 // and the provider must stay self-sufficient without pi-auto-compat's modelOverrides.
 assert.equal(provider.compat, undefined);
@@ -304,10 +307,64 @@ for (const id of ["claude-opus-4-8", "claude-opus-5"]) {
 }
 assert.equal((MODEL_BLUEPRINTS["deepseek-v4-flash"] as Wire).compat?.thinkingFormat, "deepseek");
 assert.equal((MODEL_BLUEPRINTS["glm-5.3"] as Wire).thinkingLevelMap.medium, "high");
+// Family-based wire inference: newly listed models from /v1/models get the right API
+// automatically without waiting for a manual blueprint update.
+const futureGpt = blueprintFor("gpt-6.3-astra") as Wire;
+assert.equal(futureGpt.api, "openai-responses");
+assert.deepEqual(futureGpt.input, ["text", "image"]);
+const futureClaude = blueprintFor("claude-opus-6") as Wire;
+assert.equal(futureClaude.api, "anthropic-messages");
+assert.equal(futureClaude.compat?.forceAdaptiveThinking, true);
+const futureDeepseek = blueprintFor("deepseek-v5") as Wire;
+assert.equal(futureDeepseek.compat?.thinkingFormat, "deepseek");
+assert.deepEqual(futureDeepseek.input, ["text"]);
+const futureGlm = blueprintFor("glm-6") as Wire;
+assert.equal(futureGlm.thinkingLevelMap.medium, "high");
+assert.deepEqual(futureGlm.input, ["text"]);
 // Unknown catalog ids get a conservative text-only default, never an empty catalog.
 const unknown = blueprintFor("future-model-x") as Wire;
 assert.deepEqual(unknown.input, ["text"]);
+assert.equal(unknown.api, undefined);
 assert.equal(unknown.compat?.sendSessionAffinityHeaders, true, "unknown ids still declare session affinity");
+// blueprintFor must deep-clone so caller mutations cannot corrupt MODEL_BLUEPRINTS.
+const clonedAstra = blueprintFor("gpt-6.2-astra") as Wire;
+clonedAstra.input.push("audio");
+assert.deepEqual((MODEL_BLUEPRINTS["gpt-6.2-astra"] as Wire).input, ["text", "image"], "blueprintFor must not share nested references");
+// Network refreshModels parses live /v1/models and falls back cleanly on HTTP failure.
+{
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ data: [{ id: "gpt-6.3-astra" }, { id: "claude-opus-6" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as typeof fetch;
+    const liveCatalog = await provider.refreshModels({
+      allowNetwork: true,
+      credential: { type: "api_key", key: "test-key" },
+      signal: new AbortController().signal,
+    });
+    assert.deepEqual(liveCatalog.map((m: Wire) => m.id), ["gpt-6.3-astra", "claude-opus-6"]);
+    assert.equal(liveCatalog[0].api, "openai-responses");
+    assert.equal(liveCatalog[1].api, "anthropic-messages");
+
+    globalThis.fetch = (async () => new Response("blocked", { status: 403 })) as typeof fetch;
+    const failedCatalog = await provider.refreshModels({
+      allowNetwork: true,
+      credential: { type: "api_key", key: "test-key" },
+      signal: new AbortController().signal,
+    });
+    assert.deepEqual(failedCatalog.map((m: Wire) => m.id), ["gpt-6.2-astra", "gpt-6.2-sol"], "HTTP error falls back to static snapshot");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+// Fallback detection when ctx.model omits provider/baseUrl must still catch gpt-6.2-* models.
+{
+  const fallbackPayload = { model: "gpt-6.2-astra", input: [{ role: "user", content: "hello" }] };
+  await hooks.get("before_provider_request")!({ payload: fallbackPayload }, {});
+  assert.ok(fallbackPayload.input[0].content.startsWith(PREAMBLE), "gpt-6.2-astra must be framed even without provider/baseUrl");
+}
 const foreign = { model: "gpt-6-astra", input: [{ role: "user", content: "hello" }] };
 const foreignSaved = structuredClone(foreign);
 hooks.get("before_provider_request")!({ payload: foreign }, { model: { provider: "openai-codex" } });
