@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.8.1] - 2026-12-08
+
+### Fixed
+- Republished package as `1.8.1` after the npm registry got stuck during the `1.8.0` publish (tarball uploaded but package metadata failed to index, causing `ETARGET` on install). No code changes since `1.8.0`.
+
 ## [1.8.0] - 2026-12-08
 
 ### Fixed
